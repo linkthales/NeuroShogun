@@ -397,6 +397,10 @@ type CellContext =
       flyingEnemy: EnemyContext option
       [<SkipSerializingIfNone>]
       youAreHereAndFacing: Dir option
+      // Where whatever is on this cell is from you, worked out here: an AI reading cell numbers and facings often
+      // gets ahead and behind wrong and attacks the empty side.
+      [<SkipSerializingIfNone>]
+      fromYou: string option
       [<SkipSerializingIfEquals false>]
       goHereToOpenShop: bool
       [<SkipSerializingIfEquals false>]
@@ -707,6 +711,7 @@ module Context =
           // corrupted soul
           flyingEnemy = flying
           youAreHereAndFacing = you
+          fromYou = None
           goHereToOpenShop = false
           goHereToStartNewGame = false },
         names
@@ -1104,6 +1109,32 @@ module Context =
 
         let mutable cells =
             room.Grid.Cells |> Array.mapFold (cell state) Map.empty |> fst |> List.ofArray
+
+        // Each occupied cell says where it is from you: how far, on which side, whether that's ahead of you (where
+        // your attacks go) or behind, and whether the enemy there faces you.
+        match cells |> List.tryPick (fun c -> c.youAreHereAndFacing |> Option.map (fun f -> c.xPos, f)) with
+        | Some(heroX, facing) ->
+            cells <-
+                cells
+                |> List.map (fun c ->
+                    let other =
+                        c.enemy
+                        |> Option.orElse c.entity
+                        |> Option.orElse c.flyingEnemy
+
+                    match other with
+                    | Some e when c.xPos <> heroX ->
+                        let side = if c.xPos < heroX then Left else Right
+                        let n = abs (c.xPos - heroX)
+                        let cellsText = if n = 1 then "1 cell" else $"{n} cells"
+                        let sideText = if side = Left then "left" else "right"
+                        let where = if side = facing then "ahead of you" else "behind you"
+                        let faces = if e.facingDirection = Dir.flip side then "facing you" else "facing away from you"
+
+                        { c with fromYou = Some $"{cellsText} to your {sideText}, {where}; it is {faces}" }
+                    | Some _ -> { c with fromYou = Some "on your cell" }
+                    | None -> c)
+        | None -> ()
 
         let shop, shop1, shop2, reward, ngc =
             match room with
