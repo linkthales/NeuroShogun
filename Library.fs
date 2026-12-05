@@ -1139,13 +1139,33 @@ module Context =
         let shop, shop1, shop2, reward, ngc =
             match room with
             | :? CampRoom as room ->
+                // The shop is the leftmost cell and a new run starts from the rightmost: each says which way to walk,
+                // since an AI reading cell numbers tends to head right and start a run without ever seeing the shop.
+                let heroX =
+                    cells
+                    |> List.tryPick (fun c -> c.youAreHereAndFacing |> Option.map (fun _ -> c.xPos))
+
+                let toward what (x: CellContext) =
+                    match heroX with
+                    | Some h when h <> x.xPos ->
+                        let n = abs (x.xPos - h)
+                        let cellsText = if n = 1 then "1 cell" else $"{n} cells"
+                        let side = if x.xPos < h then "left" else "right"
+                        Some $"{what}, {cellsText} to your {side}: move {side} to get there"
+                    | Some _ -> Some $"{what}, on your cell"
+                    | None -> x.fromYou
+
                 cells <-
                     cells
                     |> List.mapi (fun i x ->
                         if i = 0 then
-                            { x with goHereToOpenShop = true }
+                            { x with
+                                goHereToOpenShop = true
+                                fromYou = toward "the unlock shop (spend skulls)" x }
                         elif i = cells.Length - 1 then
-                            { x with goHereToStartNewGame = true }
+                            { x with
+                                goHereToStartNewGame = true
+                                fromYou = toward "the way to start a new run" x }
                         else
                             x)
 
