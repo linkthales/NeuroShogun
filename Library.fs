@@ -1724,6 +1724,9 @@ type Game(plugin: MainClass) =
                                 x.Maximum <- Some maxDay)
 
                             actions <- act :: actions
+                            // Ask for a choice here too: an AI that only acts when asked would otherwise wait at
+                            // camp forever, as nothing else in camp asks it to act.
+                            shouldForce <- true
 
                             None, None
                         | None -> None, None

@@ -4,6 +4,8 @@ reviewed line by line and with these fixes:
 - **Only registered actions run.** The game registers an action only while it's valid (a tile not yet played this
   update, the shop's go button active, no cutscene...), but it ran any action the server named. Now an action that
   isn't registered right then is refused, so those checks hold when it arrives.
+- **Camp asks for a choice:** starting a new game is a requested action there, so an AI that only acts when asked
+  (not on its own, like Neuro) doesn't wait at camp forever.
 - **Day 0 or below** is refused when starting a new game (only the upper limit was checked).
 - **Big messages** from the server (over 64 KB) are dropped instead of read whole, and the build always has tail calls
   on (`<Tailcalls>`), so the JSON parser can't overflow the stack and crash the game.
