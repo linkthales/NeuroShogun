@@ -11,6 +11,8 @@ reviewed line by line and with these fixes:
   (`BepInEx/config/org.pavluk.neuroshogun.cfg`, `WebSocketUrl`, default `ws://localhost:3337/game`), so a game
   started from Steam connects without the variable. With no valid address the plugin patches nothing and stays off,
   instead of breaking combat.
+- **Packages from one known feed each** (`nuget.config`), and FSharp.Core pinned to Microsoft's signed 10.0.115 from
+  nuget.org, since it ships into the game.
 - **A quieter log:** every message both ways and the patch traces go to BepInEx's Debug level (off by default), and
   while the server is down only the first failed connection is logged as an error, not one every 3 seconds.
 

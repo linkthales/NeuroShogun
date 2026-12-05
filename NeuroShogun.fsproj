@@ -5,11 +5,9 @@
     <AssemblyName>NeuroShogun</AssemblyName>
     <Product>Neuro-sama Shogun Showdown integration</Product>
     <Version>1.0.0</Version>
-    <RestoreAdditionalProjectSources>
-      https://api.nuget.org/v3/index.json;
-      https://nuget.bepinex.dev/v3/index.json;
-      https://nuget.samboy.dev/v3/index.json
-    </RestoreAdditionalProjectSources>
+    <!-- Package feeds are in nuget.config, each package mapped to one. FSharp.Core is pinned below rather than taken
+         from whatever SDK builds it, since it ships into the game. -->
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Nullable>enable</Nullable>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
@@ -19,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="FSharp.Core" Version="[10.0.115]" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" IncludeAssets="compile" />
     <!--<PackageReference Include="BepInEx.Unity.Mono" Version="6.0.0-be.*" IncludeAssets="compile" />-->
     <PackageReference Include="UnityEngine.Modules" Version="2021.3.43" IncludeAssets="compile" />
