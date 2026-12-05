@@ -2727,7 +2727,9 @@ type Game(plugin: MainClass) =
                         min (max 1 (hero.CharacterSaveData.bestDay + 1)) Globals.CurrentlyImplementedMaxDay
 
 
-                    if day > dayUnlocked then
+                    if day < 1 then
+                        Error(Some "Days start at 1.")
+                    elif day > dayUnlocked then
                         Error(
                             Some
                                 $"Max unlocked day for this hero is {dayUnlocked}! Beat the game on a lower day to unlock higher days."
@@ -2799,9 +2801,15 @@ type Game(plugin: MainClass) =
         let fff = "fff"
         plugin.Logger.LogError $"{DateTime.UtcNow}.{DateTime.UtcNow.ToString(fff)} {error}"
 
+    override _.LogInfo text =
+        let fff = "fff"
+        plugin.Logger.LogInfo $"{DateTime.UtcNow}.{DateTime.UtcNow.ToString(fff)} {text}"
+
+    // Debug, not Info: every message both ways is logged here, with the whole game state, and BepInEx's log
+    // leaves Debug out unless you turn it on (LogLevels in BepInEx/config/BepInEx.cfg).
     override _.LogDebug error =
         let fff = "fff"
-        plugin.Logger.LogInfo $"{DateTime.UtcNow}.{DateTime.UtcNow.ToString(fff)} {error}"
+        plugin.Logger.LogDebug $"{DateTime.UtcNow}.{DateTime.UtcNow.ToString(fff)} {error}"
 
 and [<BepInPlugin("org.pavluk.neuroshogun", "NeuroShogun", "1.0.0")>] MainClass() =
     inherit BaseUnityPlugin()
@@ -2824,21 +2832,42 @@ and [<BepInPlugin("org.pavluk.neuroshogun", "NeuroShogun", "1.0.0")>] MainClass(
 
     member this.Awake() =
         MainClass.instance <- this
-        harmony <- Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly())
         logger <- base.Logger
-        let cnt = Seq.fold (fun x _ -> x + 1) 0 (harmony.GetPatchedMethods())
-        Globals.ForcePlayTutorial <- false
-        Globals.Tutorial <- false
-        Globals.SkipTitleScreen <- true
 
-        game <-
-            Some(
-                let game = Game(this)
-                game.Start(None, cts.Token) |> ignore
-                game
-            )
+        // The server: NEURO_SDK_WS_URL when it's set, else this plugin's config file
+        // (BepInEx/config/org.pavluk.neuroshogun.cfg, made on first launch), so a game started from Steam, which
+        // doesn't see variables set in a terminal, still connects.
+        let configured =
+            this.Config
+                .Bind("Server", "WebSocketUrl", "ws://localhost:3337/game", "The Neuro SDK server to connect to. NEURO_SDK_WS_URL overrides it.")
+                .Value
 
-        this.Logger.LogInfo($"Plugin NeuroShogun is loaded with {cnt} patches!")
+        let url =
+            match Environment.GetEnvironmentVariable "NEURO_SDK_WS_URL" with
+            | null
+            | "" -> configured
+            | x -> x
+
+        match Uri.TryCreate(url, UriKind.Absolute) with
+        | true, uri when uri.Scheme = "ws" || uri.Scheme = "wss" ->
+            // Patch only once there's a game to patch for: every patch calls into it.
+            harmony <- Harmony.CreateAndPatchAll(Assembly.GetExecutingAssembly())
+            let cnt = Seq.fold (fun x _ -> x + 1) 0 (harmony.GetPatchedMethods())
+            Globals.ForcePlayTutorial <- false
+            Globals.Tutorial <- false
+            Globals.SkipTitleScreen <- true
+
+            game <-
+                Some(
+                    let game = Game(this)
+                    game.Start(Some url, cts.Token) |> ignore
+                    game
+                )
+
+            this.Logger.LogInfo($"Plugin NeuroShogun is loaded with {cnt} patches, connecting to {url}")
+        | _ ->
+            // Without a server it does nothing at all, and the game plays as if the mod weren't there.
+            this.Logger.LogError($"NeuroShogun is off: {url} isn't a ws:// or wss:// address. Set NEURO_SDK_WS_URL or WebSocketUrl in its config.")
 
     // wow i can't imagine this person is so lazy who would ever do so much on every frame smh my head
     member _.LateUpdate() =

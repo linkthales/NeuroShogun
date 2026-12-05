@@ -917,6 +917,16 @@ type Game<'T>() =
     [<VolatileFieldAttribute>]
     let mutable ws: ClientWebSocket = new ClientWebSocket()
 
+    // The names of the actions currently registered with the server (a snapshot of the mailbox's `registered`,
+    // replaced whole so any thread can read it). An action that isn't in it is refused: the game only registers an
+    // action while it's valid, so this keeps every registration-time check in force when the action arrives.
+    [<VolatileFieldAttribute>]
+    let mutable available: Set<string> = Set.empty
+
+    // The largest message accepted from the server, in bytes. Anything bigger is read to its end and dropped, so it
+    // can't exhaust memory or the JSON parser's stack.
+    let maxMessageBytes = 64 * 1024
+
     let acts =
         match snd (TypeInfo.fromSystemType typeof<'T>) with
         | Union(a, b) ->
@@ -975,9 +985,11 @@ type Game<'T>() =
     abstract member HandleAction: 'T -> Result<string option, string option>
     abstract member ReregisterActions: unit -> unit
     abstract member LogError: string -> unit
+    abstract member LogInfo: string -> unit
     abstract member LogDebug: string -> unit
     default _.ReregisterActions() = ()
     default _.LogError _ = ()
+    default _.LogInfo _ = ()
     default _.LogDebug _ = ()
 
     member _.Send(cmd: ClientCommand) = mp.Value.Post(MsgCmd cmd)
@@ -1033,6 +1045,12 @@ type Game<'T>() =
                         with exc ->
                             Error(Some exc.Message)
                     | _ -> Ok(JsonValue.Null)
+
+                let data =
+                    if available.Contains name then
+                        data
+                    else
+                        Error(Some $"The action {name} isn't available right now.")
 
                 let res =
                     data
@@ -1145,9 +1163,11 @@ type Game<'T>() =
 
                             while true do
                                 let! msg = mp.Receive()
+                                let cmds = mapCommand msg
+                                available <- registered |> Map.keys |> Set.ofSeq
 
                                 do!
-                                    mapCommand msg
+                                    cmds
                                     |> List.map (fun msg ->
                                         async {
                                             try
@@ -1174,14 +1194,21 @@ type Game<'T>() =
                         })
                 )
 
+            // Whether the last try to connect failed: only the first failure in a row goes to the log as an error
+            // (the server being down would otherwise log a whole exception every 3 seconds).
+            let mutable failing = false
+
             while true do
                 try
                     let ws1 = new ClientWebSocket()
                     ws <- ws1
                     this.LogDebug $"Connecting to {url}"
                     do! ws1.ConnectAsync(Uri(url), ct)
-                    this.LogDebug $"Connected to {url}"
+                    failing <- false
+                    this.LogInfo $"Connected to {url}"
 
+                    // One whole message: (its text, the last frame's result, its size in bytes). Past
+                    // maxMessageBytes the rest is read but not kept, and the text is empty.
                     let read () =
                         task {
                             let buf = ArraySegment<byte>(Array.zeroCreate 8192)
@@ -1189,19 +1216,27 @@ type Game<'T>() =
                             let ms = new MemoryStream()
                             let! res1 = ws1.ReceiveAsync(buf, ct)
                             let mutable res = res1
+                            let mutable size = int64 res.Count
                             ms.Write(buf.Array, buf.Offset, res.Count)
 
                             while not res.EndOfMessage do
                                 let! res1 = ws1.ReceiveAsync(buf, ct)
                                 res <- res1
-                                ms.Write(buf.Array, buf.Offset, res.Count)
+                                size <- size + int64 res.Count
 
-                            ms.Seek(0, SeekOrigin.Begin) |> ignore
-                            let reader = new StreamReader(ms, Encoding.UTF8)
-                            let ret = reader.ReadToEnd()
-                            reader.Dispose()
+                                if size <= int64 maxMessageBytes then
+                                    ms.Write(buf.Array, buf.Offset, res.Count)
+
+                            let ret =
+                                if size > int64 maxMessageBytes then
+                                    ""
+                                else
+                                    ms.Seek(0, SeekOrigin.Begin) |> ignore
+                                    use reader = new StreamReader(ms, Encoding.UTF8)
+                                    reader.ReadToEnd()
+
                             ms.Dispose()
-                            let x = (ret, res)
+                            let x = (ret, res, size)
                             return x
                         }
 
@@ -1209,12 +1244,18 @@ type Game<'T>() =
                         task {
                             while ws1.State = WebSocketState.Open do
                                 try
-                                    let! (text, res) = read ()
-                                    this.LogDebug $"received {text}"
+                                    let! (text, res, size) = read ()
+
+                                    if text.Length > 2000 then
+                                        this.LogDebug $"received {text.Substring(0, 2000)}… ({size} bytes)"
+                                    else
+                                        this.LogDebug $"received {text}"
 
                                     match res.MessageType with
                                     | WebSocketMessageType.Close ->
                                         do! ws1.CloseAsync(WebSocketCloseStatus.NormalClosure, "", ct)
+                                    | _ when size > int64 maxMessageBytes ->
+                                        log $"Dropped a {size}-byte message from the server (the most taken is {maxMessageBytes})"
                                     | WebSocketMessageType.Text
                                     | WebSocketMessageType.Binary ->
                                         let data = JsonValue.Parse(text)
@@ -1237,7 +1278,11 @@ type Game<'T>() =
 
                     do! receive
                 with exc ->
-                    log $"Connection failed: {exc}"
+                    if failing then
+                        this.LogDebug $"Still can't connect to {url}: {exc.Message}"
+                    else
+                        failing <- true
+                        log $"Can't connect to {url} (is the server running?); trying again every 3 s: {exc.Message}"
 
                 do! Task.Delay(3000, ct)
         }

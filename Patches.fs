@@ -78,7 +78,7 @@ type public Patches() =
     [<HarmonyPatch(typeof<Shop>, "ShopkeeperGiveFreeConsumableCoroutine")>]
     [<HarmonyPostfix>]
     static member ShopkeeperGiveFreeConsumableHijack(__result: IEnumerator byref) =
-        MainClass.Instance.Logger.LogInfo "freec start"
+        MainClass.Instance.Logger.LogDebug "freec start"
         MainClass.Instance.Game.InhibitForces <- true
 
         __result <-
@@ -96,14 +96,14 @@ type public Patches() =
                         .Invoke(lastPickup, [||])
                     |> ignore
 
-                    MainClass.Instance.Logger.LogInfo "freec end"
+                    MainClass.Instance.Logger.LogDebug "freec end"
                     MainClass.Instance.Game.InhibitForces <- false)
             )
 
     [<HarmonyPatch(typeof<RainOfMirrorsEffect>, "PerformEffect")>]
     [<HarmonyPostfix>]
     static member PerformRainOfMirrors(__result: IEnumerator byref) =
-        MainClass.Instance.Logger.LogInfo "rom start"
+        MainClass.Instance.Logger.LogDebug "rom start"
         MainClass.Instance.Game.InhibitForces <- true
 
         __result <-
@@ -111,20 +111,20 @@ type public Patches() =
                 __result,
                 ignore,
                 (fun () ->
-                    MainClass.Instance.Logger.LogInfo "rom end"
+                    MainClass.Instance.Logger.LogDebug "rom end"
                     MainClass.Instance.Game.InhibitForces <- false)
             )
 
     [<HarmonyPatch(typeof<Shop>, "ItemBoughtSequenceBegin")>]
     [<HarmonyPostfix>]
     static member ShopLock() =
-        MainClass.Instance.Logger.LogInfo "ibs start"
+        MainClass.Instance.Logger.LogDebug "ibs start"
         MainClass.Instance.Game.InhibitForces <- true
 
     [<HarmonyPatch(typeof<Shop>, "ItemBoughtSequenceOver")>]
     [<HarmonyPostfix>]
     static member ShopUnlock() =
-        MainClass.Instance.Logger.LogInfo "ibs end"
+        MainClass.Instance.Logger.LogDebug "ibs end"
         MainClass.Instance.Game.InhibitForces <- false
 
     [<HarmonyPatch(typeof<DioramaManager>, "Start")>]
@@ -255,14 +255,14 @@ type public Patches() =
     [<HarmonyPostfix>]
     static member HeroSelectionStart(__result: IEnumerator byref) =
         MainClass.Instance.Game.InhibitForces <- true
-        MainClass.Instance.Logger.LogInfo "hero start"
+        MainClass.Instance.Logger.LogDebug "hero start"
 
         __result <-
             EnumeratorWrapper(
                 __result,
                 ignore,
                 (fun () ->
-                    MainClass.Instance.Logger.LogInfo "hero end"
+                    MainClass.Instance.Logger.LogDebug "hero end"
                     MainClass.Instance.Game.InhibitForces <- false)
             )
 
