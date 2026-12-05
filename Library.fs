@@ -1155,17 +1155,32 @@ module Context =
                     | Some _ -> Some $"{what}, on your cell"
                     | None -> x.fromYou
 
+                // Directions alone weren't enough: with skulls to spend it still headed straight for a new run.
+                let canBuy = room.UnlocksShop.CanBuyAnything()
+
                 cells <-
                     cells
                     |> List.mapi (fun i x ->
                         if i = 0 then
                             { x with
                                 goHereToOpenShop = true
-                                fromYou = toward "the unlock shop (spend skulls)" x }
+                                fromYou =
+                                    toward
+                                        (if canBuy then
+                                             "the unlock shop (you can afford unlocks there now; look before starting a run)"
+                                         else
+                                             "the unlock shop (nothing you can afford yet)")
+                                        x }
                         elif i = cells.Length - 1 then
                             { x with
                                 goHereToStartNewGame = true
-                                fromYou = toward "the way to start a new run" x }
+                                fromYou =
+                                    toward
+                                        (if canBuy then
+                                             "the way to start a new run (you still have skulls to spend: visit the unlock shop first)"
+                                         else
+                                             "the way to start a new run")
+                                        x }
                         else
                             x)
 
