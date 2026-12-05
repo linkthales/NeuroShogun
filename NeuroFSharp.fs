@@ -1259,11 +1259,26 @@ type Game<'T>() =
                                     | WebSocketMessageType.Text
                                     | WebSocketMessageType.Binary ->
                                         let data = JsonValue.Parse(text)
-                                        let cmd = TypeInfo.deserialize [] serverCmdTy data
 
-                                        match cmd with
-                                        | Ok(data) -> proc (data :?> ServerCommand)
-                                        | Error(err) -> log $"Invalid server command: {err}"
+                                        let command =
+                                            match data with
+                                            | JsonValue.Record props ->
+                                                props
+                                                |> Array.tryPick (function
+                                                    | "command", JsonValue.String s -> Some s
+                                                    | _ -> None)
+                                            | _ -> None
+
+                                        match command with
+                                        | Some "action" ->
+                                            match TypeInfo.deserialize [] serverCmdTy data with
+                                            | Ok(data) -> proc (data :?> ServerCommand)
+                                            | Error(err) -> log $"Invalid server command: {err}"
+                                        // Commands this game doesn't act on (a server's startup reply, speech_finished,
+                                        // reregister_all, shutdown...) are skipped quietly, as the API asks of
+                                        // messages a game doesn't use, instead of an error for each one.
+                                        | Some other -> this.LogDebug $"Ignoring server command {other}"
+                                        | None -> log "Invalid server message: it has no command"
                                     | _ -> ()
                                 with exc ->
                                     log $"Unhandled receive exception: {exc}"

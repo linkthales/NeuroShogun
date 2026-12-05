@@ -13,6 +13,8 @@ reviewed line by line and with these fixes:
   instead of breaking combat.
 - **Packages from one known feed each** (`nuget.config`), and FSharp.Core pinned to Microsoft's signed 10.0.115 from
   nuget.org, since it ships into the game.
+- **Server commands it doesn't use** (a server's `startup` reply, `speech_finished`, `reregister_all`...) are skipped
+  quietly, as the API asks, instead of logging an error for each.
 - **A quieter log:** every message both ways and the patch traces go to BepInEx's Debug level (off by default), and
   while the server is down only the first failed connection is logged as an error, not one every 3 seconds.
 
