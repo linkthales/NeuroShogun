@@ -1207,6 +1207,8 @@ type Game(plugin: MainClass) =
     let mutable trapCell = null
     let mutable skipDioramaTime = None
     let mutable isForce = false
+    // What last gated the actions on offer, logged (Debug) only when it changes: why the AI has nothing to do.
+    let mutable lastGate = ""
     let mutable forceNames = None
     let mutable enemyNameMap: (Enemy * string) list = List.empty
 
@@ -1560,6 +1562,42 @@ type Game(plugin: MainClass) =
 
     member this.ReregisterActions'(forceAnyway: bool) =
         let mutable shouldForce = forceAnyway
+
+        let gate =
+            try
+                let missing =
+                    [ "CombatManager", isNull CombatManager.Instance
+                      "Hero", isNull Globals.Hero
+                      "TilesManager", isNull TilesManager.Instance
+                      "CombatSceneManager", isNull CombatSceneManager.Instance
+                      "PotionsManager", isNull PotionsManager.Instance
+                      "EventsManager", isNull EventsManager.Instance
+                      "UnlocksManager", isNull UnlocksManager.Instance
+                      "SkillsManager", isNull SkillsManager.Instance
+                      "MapManager", isNull MapManager.Instance ]
+                    |> List.filter snd
+                    |> List.map fst
+
+                if not (List.isEmpty missing) then
+                    $"missing {missing}"
+                else
+                    let cm = CombatManager.Instance
+                    let csm = CombatSceneManager.Instance
+                    let room = csm.Room
+
+                    let cell =
+                        if isNull room || isNull Globals.Hero.Cell then -1
+                        else Array.IndexOf(room.Grid.Cells, Globals.Hero.Cell)
+
+                    let cells = if isNull room then 0 else room.Grid.Cells.Length
+
+                    $"room={(if isNull room then null else room.GetType().Name)} mode={csm.CurrentMode} combat={cm.CombatInProgress} turn={cm.TurnInProgress} allowHero={cm.AllowHeroAction} ice={Globals.Hero.AgentStats.ice} cell={cell}/{cells} inhibit={inhibitForces}"
+            with e ->
+                $"gate check failed: {e.GetType().Name}"
+
+        if gate <> lastGate then
+            lastGate <- gate
+            this.LogDebug $"Actions gate: {gate}"
 
         if
             CombatManager.Instance = null

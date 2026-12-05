@@ -27,6 +27,13 @@ reviewed line by line and with these fixes:
 3. `dotnet build -c Release` (requires .NET SDK 9+)
 4. copy `bin/Release/netstandard2.1/FSharp.Core.dll` to `BepInEx/core`
 5. copy `bin/Release/netstandard2.1/NeuroShogun.dll` to `BepInEx/plugins`
+6. launch the game once (it makes `BepInEx/config/BepInEx.cfg`), close it, and set `HideManagerGameObject = true`
+   there. The game removes BepInEx's object when it loads a scene, which stops the mod's per-frame update: it would
+   still describe the game but never offer the AI a move.
+
+To see why no moves are offered, set `LogLevels = All` under `[Logging.Disk]` in that file: the log then has every
+message both ways, and an `Actions gate:` line whenever what the moves wait on changes (the room, its mode, whether
+combat is on). It's large; set it back when you're done.
 
 The mod plays the game for the AI: it skips the tutorial, the title screen and the ending cutscene, continues past
 game over and the credits, and in the camp the AI can spend your skulls on unlocks. Back up your save
